@@ -11,13 +11,16 @@ on:
       tag:
         description: "Tag cua Release chua NRO-BIZ-iOS-Xcode.zip"
         required: true
+      runner:
+        description: "May macOS (doi khi GitHub bao het may: macos-15, macos-26, macos-latest)"
+        default: macos-15
 
 permissions:
   contents: write # de gan IPA vao Release
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
