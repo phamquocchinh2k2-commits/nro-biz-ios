@@ -1,0 +1,52 @@
+# Build IPA khong ky tu NRO-BIZ-iOS-Xcode.zip (do AutoPlayHelper.BuildIOS xuat, nen theo nro-vps-release).
+# Repo chi can file nay. Zip duoc dua len GitHub Release (toi da 2GB/file) thay vi commit,
+# nen khong can Git LFS (LFS mien phi chi 1GB bang thong/thang, ma Build-iOS ~800MB).
+# Cach dung: tao Release voi tag tuy y, dinh kem NRO-BIZ-iOS-Xcode.zip, roi vao Actions > Run workflow, nhap tag.
+# IPA se duoc gan vao chinh Release do, zip bi xoa khi build thanh cong (build loi thi zip con lai de chay lai). Nguoi choi tu ky khi cai (Sideloadly/AltStore/TrollStore).
+name: Build iOS IPA (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag cua Release chua NRO-BIZ-iOS-Xcode.zip"
+        required: true
+
+permissions:
+  contents: write # de gan IPA vao Release
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Tai va giai nen Xcode project
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p NRO-BIZ-iOS-Xcode.zip
+          unzip -q NRO-BIZ-iOS-Xcode.zip -d proj
+          # Phong khi zip mat quyen thuc thi (nen tren Windows)
+          chmod +x proj/*.sh
+          find proj/Il2CppOutputProject/IL2CPP/build -type f -exec chmod +x {} +
+          xcodebuild -version
+
+      - name: Build (khong ky)
+        run: |
+          xcodebuild -project proj/Unity-iPhone.xcodeproj -scheme Unity-iPhone \
+            -configuration Release -destination "generic/platform=iOS" -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Dong goi IPA va gan vao Release
+        run: |
+          # Ten .app lay theo PRODUCT_NAME_APP cua Unity, nen do tim thay vi ghi cung
+          APP=$(find dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)
+          [ -n "$APP" ] || { echo "::error::Khong thay file .app sau khi build"; exit 1; }
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry NRO-BIZ-unsigned.ipa Payload
+          ls -lh NRO-BIZ-unsigned.ipa
+          gh release upload "$TAG" NRO-BIZ-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
+          # Repo public: chi de lai IPA, xoa zip Xcode (chua C++ il2cpp cua client) sau khi build xong
+          gh release delete-asset "$TAG" NRO-BIZ-iOS-Xcode.zip -R "$GITHUB_REPOSITORY" -y
