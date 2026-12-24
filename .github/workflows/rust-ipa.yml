@@ -1,0 +1,49 @@
+# IPA khong ky cua client Rust. Chi nhan ban da dich san (khong co ma nguon): nro-rust-ios.zip tren Release, xoa sau khi build xong.
+name: Rust IPA (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag cua Release chua nro-rust-ios.zip"
+        required: true
+      runner:
+        description: "May macOS"
+        default: macos-15
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      SDL: 3.4.22
+      SDL_SHA: 9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231
+    steps:
+      - name: Lay ban dich san va SDL3
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p nro-rust-ios.zip
+          unzip -q nro-rust-ios.zip -d in
+          curl -fsSLo sdl.dmg "https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-$SDL.dmg"
+          echo "$SDL_SHA  sdl.dmg" | shasum -a 256 -c
+          hdiutil attach -quiet -mountpoint sdl sdl.dmg
+          cp -R "$(find sdl -type d -path '*ios-arm64/SDL3.framework' -print -quit)" .
+      - name: Ghep va dong goi
+        run: |
+          APP=Payload/NgocRong16.app
+          mkdir -p $APP/Frameworks
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=15.0 -Wl,-dead_strip -Wl,-x \
+            in/libnro_client.a -F. -framework SDL3 -framework Security -framework CoreFoundation \
+            -Wl,-rpath,@executable_path/Frameworks -Wl,-u,_main -o $APP/NgocRong16
+          cp -R SDL3.framework $APP/Frameworks/
+          rm -rf $APP/Frameworks/SDL3.framework/{Headers,Modules}
+          cp in/Info.plist in/*.png $APP/
+          plutil -convert binary1 $APP/Info.plist
+          file $APP/NgocRong16; otool -L $APP/NgocRong16
+          zip -qry NgocRong16-unsigned.ipa Payload
+          gh release upload "$TAG" NgocRong16-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
+          gh release delete-asset "$TAG" nro-rust-ios.zip -R "$GITHUB_REPOSITORY" -y
