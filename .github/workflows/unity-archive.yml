@@ -39,3 +39,11 @@ jobs:
           awk '{print $2}' app.txt | sort > can.txt
           test -s can.txt
           test -z "$(comm -23 can.txt co.txt)"
+      - name: iOS toi thieu phai khop giua app, framework va file chay
+        run: |
+          APP=$(find thu.xcarchive/Products/Applications -maxdepth 1 -name '*.app')
+          for b in "$APP" "$APP"/Frameworks/*.framework; do
+            n=$(basename "$b"); m=$(plutil -extract MinimumOSVersion raw "$b/Info.plist"); v=$(vtool -show-build "$b/${n%.*}" | awk '/minos/{print $2}')
+            echo "$n: Info.plist $m, file chay $v"
+            test "$m" = "$v" && test "$m" = "$(plutil -extract MinimumOSVersion raw "$APP/Info.plist")"
+          done
