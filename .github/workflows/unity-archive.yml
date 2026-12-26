@@ -27,12 +27,13 @@ jobs:
       - name: Archive
         run: |
           xcodebuild -version
-          xcodebuild -quiet -project proj/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' \
+          xcodebuild -quiet -project proj/NRKOL16.xcodeproj -scheme NRKOL16 -configuration Release -destination 'generic/platform=iOS' \
             -archivePath thu.xcarchive archive CODE_SIGNING_ALLOWED=NO
       - name: So dSYM va thong tin app
         run: |
           APP=$(find thu.xcarchive/Products/Applications -maxdepth 1 -name '*.app')
           plutil -p "$APP/Info.plist" | grep -E 'CFBundle(Identifier|DisplayName|Name|ShortVersionString|Version|IconName)"|MinimumOS|DTXcode"|BackgroundModes'
+          plutil -p thu.xcarchive/Info.plist | grep -E '"(Name|SchemeName|ApplicationPath)"'
           ls thu.xcarchive/dSYMs
           find thu.xcarchive/dSYMs -path '*DWARF/*' -type f -exec dwarfdump --uuid {} \; | awk '{print $2}' | sort > co.txt
           find "$APP" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && dwarfdump --uuid "$1"' _ {} \; | tee app.txt
