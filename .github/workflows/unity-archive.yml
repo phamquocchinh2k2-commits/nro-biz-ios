@@ -1,0 +1,41 @@
+# Archive thu (khong ky) bo Xcode cua client Unity bang Xcode moi, so ma dSYM voi tung file trong app. Khong tra lai gi, xoa zip khoi Release ngay.
+name: Unity archive check
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag cua Release chua unity-xcode-in.zip"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Lay bo Xcode
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p unity-xcode-in.zip
+          gh release delete-asset "$TAG" unity-xcode-in.zip -R "$GITHUB_REPOSITORY" -y
+          unzip -q unity-xcode-in.zip -d proj
+      - name: Archive
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project proj/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath thu.xcarchive archive CODE_SIGNING_ALLOWED=NO
+      - name: So dSYM va thong tin app
+        run: |
+          APP=$(find thu.xcarchive/Products/Applications -maxdepth 1 -name '*.app')
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundle(Identifier|DisplayName|Name|ShortVersionString|Version|IconName)"|MinimumOS|DTXcode"|BackgroundModes'
+          ls thu.xcarchive/dSYMs
+          find thu.xcarchive/dSYMs -path '*DWARF/*' -type f -exec dwarfdump --uuid {} \; | awk '{print $2}' | sort > co.txt
+          find "$APP" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && dwarfdump --uuid "$1"' _ {} \; | tee app.txt
+          awk '{print $2}' app.txt | sort > can.txt
+          test -s can.txt
+          test -z "$(comm -23 can.txt co.txt)"
