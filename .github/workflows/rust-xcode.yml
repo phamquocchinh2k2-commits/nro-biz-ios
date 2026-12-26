@@ -1,0 +1,59 @@
+# Bo Xcode cua client Rust: bo SDL3.framework vao, dich thu ban iPhone (khong ky), mo thu tren may ao, roi tra lai bo Xcode.
+# Chi nhan ban da dich san (khong co ma nguon): nro-xcode-in.zip tren Release (NRKOL16/ va sim/libnro_client.a), xoa sau khi xong.
+name: Rust Xcode project
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag cua Release chua nro-xcode-in.zip"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  xcode:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      SDL: 3.4.22
+      SDL_SHA: 9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231
+    steps:
+      - name: Lay ban dich san va SDL3
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p nro-xcode-in.zip
+          gh release delete-asset "$TAG" nro-xcode-in.zip -R "$GITHUB_REPOSITORY" -y
+          unzip -q nro-xcode-in.zip
+          curl -fsSLo sdl.dmg "https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-$SDL.dmg"
+          echo "$SDL_SHA  sdl.dmg" | shasum -a 256 -c
+          hdiutil attach -quiet -mountpoint sdl sdl.dmg
+          cp -R NRKOL16 may-ao
+          cp sim/libnro_client.a may-ao/
+          cp -R "$(find sdl -type d -path '*ios-arm64/SDL3.framework' -print -quit)" NRKOL16/
+          cp -R "$(find sdl -type d -path '*ios-arm64_x86_64-simulator/SDL3.framework' -print -quit)" may-ao/
+      - name: Dich ban iPhone
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project NRKOL16/NRKOL16.xcodeproj -scheme NRKOL16 -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath thu.xcarchive archive CODE_SIGNING_ALLOWED=NO
+          APP=thu.xcarchive/Products/Applications/NRKOL16.app
+          plutil -p $APP/Info.plist; ls -R $APP | head -40; lipo -archs $APP/NRKOL16; otool -L $APP/NRKOL16
+      - name: Mo thu tren may ao
+        run: |
+          xcodebuild -quiet -project may-ao/NRKOL16.xcodeproj -scheme NRKOL16 -configuration Release -sdk iphonesimulator -derivedDataPath dd build CODE_SIGNING_ALLOWED=NO
+          ID=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 1[67][^(]*\([0-9A-F-]{36}' | grep -oE '[0-9A-F-]{36}$')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" dd/Build/Products/Release-iphonesimulator/NRKOL16.app
+          xcrun simctl launch "$ID" com.psang.nrkol16
+          sleep 20
+          xcrun simctl io "$ID" screenshot man-hinh.png
+          xcrun simctl spawn "$ID" launchctl list | grep com.psang.nrkol16
+      - name: Tra bo Xcode
+        if: ${{ !cancelled() }}
+        run: |
+          rm -rf NRKOL16/NRKOL16.xcodeproj/{xcuserdata,project.xcworkspace/xcuserdata}
+          zip -qry NRKOL16-Xcode.zip NRKOL16
+          gh release upload "$TAG" NRKOL16-Xcode.zip $(ls man-hinh.png 2>/dev/null) -R "$GITHUB_REPOSITORY" --clobber
