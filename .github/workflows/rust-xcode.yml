@@ -41,6 +41,16 @@ jobs:
             -archivePath thu.xcarchive archive CODE_SIGNING_ALLOWED=NO
           APP=thu.xcarchive/Products/Applications/NRKOL16.app
           plutil -p $APP/Info.plist; ls -R $APP | head -40; lipo -archs $APP/NRKOL16; otool -L $APP/NRKOL16
+          for f in NRKOL16.app/NRKOL16 NRKOL16.app/Frameworks/SDL3.framework/SDL3; do
+            d=thu.xcarchive/dSYMs/$(basename $(dirname $f)).dSYM
+            echo "UUID $f"; dwarfdump --uuid "thu.xcarchive/Products/Applications/$f" "$d"
+            [ "$(dwarfdump --uuid "thu.xcarchive/Products/Applications/$f" | cut -d' ' -f2)" = "$(dwarfdump --uuid "$d" | cut -d' ' -f2)" ]
+          done
+      - name: Tra bo Xcode
+        run: |
+          rm -rf NRKOL16/NRKOL16.xcodeproj/{xcuserdata,project.xcworkspace/xcuserdata}
+          zip -qry NRKOL16-Xcode.zip NRKOL16
+          gh release upload "$TAG" NRKOL16-Xcode.zip -R "$GITHUB_REPOSITORY" --clobber
       - name: Mo thu tren may ao
         run: |
           xcodebuild -quiet -project may-ao/NRKOL16.xcodeproj -scheme NRKOL16 -configuration Release -sdk iphonesimulator -derivedDataPath dd build CODE_SIGNING_ALLOWED=NO
@@ -51,9 +61,4 @@ jobs:
           sleep 20
           xcrun simctl io "$ID" screenshot man-hinh.png
           xcrun simctl spawn "$ID" launchctl list | grep com.psang.nrkol16
-      - name: Tra bo Xcode
-        if: ${{ !cancelled() }}
-        run: |
-          rm -rf NRKOL16/NRKOL16.xcodeproj/{xcuserdata,project.xcworkspace/xcuserdata}
-          zip -qry NRKOL16-Xcode.zip NRKOL16
-          gh release upload "$TAG" NRKOL16-Xcode.zip $(ls man-hinh.png 2>/dev/null) -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" man-hinh.png -R "$GITHUB_REPOSITORY" --clobber
